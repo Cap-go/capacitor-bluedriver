@@ -16,7 +16,7 @@
       <header class="header">
         <div>
           <h1>@capgo/capacitor-bluedriver</h1>
-          <p class="lead">BlueDriver Pro OBD-II BLE diagnostics &amp; live telemetry.</p>
+          <p class="lead">BlueDriver Pro OBD-II BLE diagnostics, inspections &amp; live telemetry.</p>
         </div>
         <span id="state-badge" class="badge">disconnected</span>
       </header>
@@ -37,6 +37,22 @@
       </section>
 
       <section class="card">
+        <h2>Vehicle Inspection &amp; Diagnostics</h2>
+        <div class="actions">
+          <button id="btn-full-scan" class="primary">Run Full Scan</button>
+          <button id="btn-readiness">Smog Readiness</button>
+          <button id="btn-dtcs">Read DTCs</button>
+          <button id="btn-freeze-frame">Freeze Frame</button>
+          <button id="btn-mode06">Mode 06 Monitors</button>
+          <button id="btn-battery">Battery / Alternator</button>
+          <button id="btn-vehicle-info">Vehicle Info (VIN)</button>
+          <button id="btn-calibration">ECU CALID / CVN</button>
+          <button id="btn-supported">Supported PIDs</button>
+          <button id="btn-clear-dtcs" class="secondary">Clear DTCs (Mode 04)</button>
+        </div>
+      </section>
+
+      <section class="card">
         <h2>Live Telemetry</h2>
         <div class="gauges" id="telemetry-grid">
           <div class="gauge"><span class="gauge-label">RPM</span><strong id="pid-010C">—</strong></div>
@@ -49,16 +65,13 @@
         <div class="actions">
           <button id="btn-poll-start" class="primary">Start Live Polling</button>
           <button id="btn-poll-stop" class="secondary">Stop Polling</button>
-          <button id="btn-vehicle-info">Vehicle Info (VIN)</button>
-          <button id="btn-dtcs">Read DTCs</button>
-          <button id="btn-supported">Supported PIDs</button>
         </div>
       </section>
 
       <section class="card">
         <h2>Raw Command</h2>
         <div class="row">
-          <input id="raw-command" type="text" value="0142" placeholder="e.g. 010C, 0142, LMDP" />
+          <input id="raw-command" type="text" value="0142" placeholder="e.g. 010C, 0101, 0142, LMDP" />
           <button id="btn-send-raw">Send</button>
         </div>
       </section>

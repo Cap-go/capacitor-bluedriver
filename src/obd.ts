@@ -1,4 +1,5 @@
 import type { DiagnosticTroubleCode, DtcType, PidReading } from './definitions';
+import { lookupDtcInfo } from './dtc-catalog';
 import { cleanResponse } from './protocol';
 
 /**
@@ -23,6 +24,7 @@ const pct = (a: number): number => (a * 100) / 255;
 const trimPct = (a: number): number => ((a - 128) * 100) / 128;
 const tempC = (a: number): number => a - 40;
 const u16 = (d: Uint8Array): number => (d[0] << 8) | d[1];
+const u32 = (d: Uint8Array): number => d[0] * 16777216 + d[1] * 65536 + d[2] * 256 + d[3];
 
 /**
  * Registry of common SAE J1979 Mode 01 OBD-II PIDs supported across OBD-II vehicles.
@@ -139,6 +141,14 @@ export const OBD_PIDS: Readonly<Record<string, ObdPidDefinition>> = {
     unit: '%',
     decimals: 1,
     decode: (d) => pct(d[0]),
+  },
+  '011C': {
+    pid: '011C',
+    name: 'OBD Conformance Standard',
+    bytes: 1,
+    unit: '',
+    decimals: 0,
+    decode: (d) => d[0],
   },
   '011F': {
     pid: '011F',
@@ -300,6 +310,22 @@ export const OBD_PIDS: Readonly<Record<string, ObdPidDefinition>> = {
     decimals: 1,
     decode: (d) => pct(d[0]),
   },
+  '014D': {
+    pid: '014D',
+    name: 'Time Run With MIL On',
+    bytes: 2,
+    unit: 'min',
+    decimals: 0,
+    decode: (d) => u16(d),
+  },
+  '014E': {
+    pid: '014E',
+    name: 'Time Since Trouble Codes Cleared',
+    bytes: 2,
+    unit: 'min',
+    decimals: 0,
+    decode: (d) => u16(d),
+  },
   '0151': {
     pid: '0151',
     name: 'Fuel Type',
@@ -348,6 +374,14 @@ export const OBD_PIDS: Readonly<Record<string, ObdPidDefinition>> = {
     decimals: 0,
     decode: (d) => d[0] - 125,
   },
+  '01A6': {
+    pid: '01A6',
+    name: 'ECU Odometer',
+    bytes: 4,
+    unit: 'km',
+    decimals: 1,
+    decode: (d) => u32(d) / 10,
+  },
 };
 
 const NEGATIVE_KEYWORDS = ['NO DATA', 'UNABLE', 'ERROR', 'STOPPED', 'SEARCHING', 'CAN ERROR'];
@@ -393,11 +427,11 @@ export function extractSinglePidHex(pid: string, raw: string): string {
   let hex = tokens.join('').replace(/[^0-9A-F]/g, '');
 
   const normalized = normalizePid(pid);
-  if (normalized.length === 4 && hex.length >= 4) {
+  if ((normalized.length === 4 || normalized.length === 6) && hex.length >= normalized.length) {
     const mode = parseInt(normalized.slice(0, 2), 16);
     const expectedEcho = `${(mode | 0x40).toString(16).padStart(2, '0').toUpperCase()}${normalized.slice(2)}`;
     if (hex.startsWith(expectedEcho)) {
-      hex = hex.slice(4);
+      hex = hex.slice(normalized.length);
     }
   }
 
@@ -417,7 +451,8 @@ export function decodePidReading(
   roundTripMs?: number,
 ): PidReading {
   const normalized = normalizePid(pid);
-  const def = OBD_PIDS[normalized];
+  const lookupKey = normalized.length === 6 && normalized.startsWith('02') ? `01${normalized.slice(2, 4)}` : normalized;
+  const def = OBD_PIDS[lookupKey];
   const name = def?.name ?? `OBD-II PID ${normalized}`;
   const cleanHex = hexPayload.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
 
@@ -601,12 +636,16 @@ export function decodeDtcPair(b1: number, b2: number, type: DtcType): Diagnostic
 
   const code = `${DTC_PREFIX_BY_CODE[sysIndex]}${secondDigit}${thirdDigit}${fourthDigit}${fifthDigit}`;
   const rawHex = `${b1.toString(16).padStart(2, '0').toUpperCase()}${b2.toString(16).padStart(2, '0').toUpperCase()}`;
+  const catalog = lookupDtcInfo(code);
 
   return {
     code,
     type,
     system: DTC_SYSTEM_BY_CODE[sysIndex],
     rawHex,
+    description: catalog.description,
+    severity: catalog.severity,
+    category: catalog.category,
   };
 }
 

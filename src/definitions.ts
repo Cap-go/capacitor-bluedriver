@@ -19,6 +19,21 @@ export type BlueDriverTimingMode = 'fast' | 'exhaustive';
 export type DtcType = 'stored' | 'pending' | 'permanent';
 
 /**
+ * Relative diagnostic severity for a trouble code.
+ */
+export type DtcSeverity = 'low' | 'medium' | 'high';
+
+/**
+ * Vehicle ignition / engine fuel system type reported in PID `0101`.
+ */
+export type EngineFuelSystemType = 'spark' | 'diesel';
+
+/**
+ * Battery and alternator health classification produced by `runBatteryCheck()`.
+ */
+export type BatteryHealthStatus = 'healthy' | 'low' | 'weak_battery' | 'overcharging' | 'alternator_issue' | 'unknown';
+
+/**
  * Response classification produced by the BlueDriver transport parser.
  */
 export type ResponseClassification = 'complete' | 'no_data' | 'error' | 'timeout';
@@ -419,6 +434,56 @@ export interface SupportedPidsResult {
 }
 
 /**
+ * Decoded ISO 3779 VIN metadata.
+ */
+export interface VinDetails {
+  /**
+   * 17-character uppercase Vehicle Identification Number.
+   */
+  vin: string;
+
+  /**
+   * World Manufacturer Identifier (first 3 characters of the VIN).
+   */
+  wmi: string;
+
+  /**
+   * Manufacturing country or region derived from the leading VIN character.
+   */
+  region: string;
+
+  /**
+   * Decoded model year from position 10 (disambiguated via position 7 per 49 CFR 565).
+   */
+  modelYear?: number;
+
+  /**
+   * Whether the ISO 3779 / North American check digit (position 9) is valid.
+   */
+  checkDigitValid: boolean;
+}
+
+/**
+ * Extended Mode `09` ECU calibration and anti-tamper metadata.
+ */
+export interface CalibrationInfoResult {
+  /**
+   * Calibration IDs (CALID) reported by Mode `0904`.
+   */
+  calibrationIds: string[];
+
+  /**
+   * Calibration Verification Numbers (CVN) reported by Mode `0906` (4-byte hex checksums used to detect ECU flashing/tunes).
+   */
+  calibrationVerificationNumbers: string[];
+
+  /**
+   * ECU module name(s) reported by Mode `090A`.
+   */
+  ecuNames: string[];
+}
+
+/**
  * Vehicle identification and basic electrical/protocol metadata.
  */
 export interface VehicleInfoResult {
@@ -428,9 +493,34 @@ export interface VehicleInfoResult {
   vin?: string;
 
   /**
+   * Decoded ISO 3779 VIN details (WMI, region, model year, check digit validity) when `vin` is available.
+   */
+  vinDetails?: VinDetails;
+
+  /**
    * Control module / battery voltage in Volts from PID `0142`, if supported.
    */
   voltage?: number;
+
+  /**
+   * ECU odometer reading in kilometers from PID `01A6`, if supported by the vehicle.
+   */
+  odometerKm?: number;
+
+  /**
+   * Human-readable OBD conformance standard decoded from PID `011C` (for example `'OBD-II (CARB)'`).
+   */
+  obdStandard?: string;
+
+  /**
+   * Human-readable fuel type decoded from PID `0151` (for example `'Gasoline'`, `'Diesel'`, `'Hybrid Gasoline'`).
+   */
+  fuelType?: string;
+
+  /**
+   * Extended Mode `09` calibration IDs, CVNs, and ECU names when available.
+   */
+  calibration?: CalibrationInfoResult;
 
   /**
    * Detected OBD-II protocol metadata from `LMDP`.
@@ -441,6 +531,434 @@ export interface VehicleInfoResult {
    * Connected BlueDriver adapter metadata.
    */
   device?: DeviceInfo;
+}
+
+/**
+ * Individual I/M emissions readiness monitor status from PID `0101` or `0141`.
+ */
+export interface ReadinessMonitor {
+  /**
+   * Stable monitor identifier (for example `'catalyst'`, `'evap'`, `'o2_sensor'`, `'misfire'`).
+   */
+  id: string;
+
+  /**
+   * Human-readable monitor name.
+   */
+  name: string;
+
+  /**
+   * Whether this monitor runs continuously (`true`) or once per drive cycle (`false`).
+   */
+  continuous: boolean;
+
+  /**
+   * Whether the vehicle's ECU supports this monitor.
+   */
+  supported: boolean;
+
+  /**
+   * Whether the monitor test is complete (`true`) or still incomplete/not ready (`false`).
+   */
+  ready: boolean;
+}
+
+/**
+ * Smog / emissions readiness status and cleared-code tamper indicators.
+ */
+export interface ReadinessStatus {
+  /**
+   * Whether the Malfunction Indicator Lamp (Check Engine Light) is currently commanded ON.
+   */
+  milOn: boolean;
+
+  /**
+   * Number of confirmed emissions-related DTCs reported by the ECU in PID `0101`.
+   */
+  dtcCount: number;
+
+  /**
+   * Engine ignition type (`'spark'` for gasoline/hybrid or `'diesel'` for compression ignition).
+   */
+  engineType: EngineFuelSystemType;
+
+  /**
+   * `true` when MIL is OFF and all supported readiness monitors have completed.
+   */
+  smogReady: boolean;
+
+  /**
+   * Human-readable names of supported monitors that are still incomplete.
+   */
+  incompleteMonitors: string[];
+
+  /**
+   * Full list of readiness monitors since DTCs were last cleared (Mode `0101`).
+   */
+  monitors: ReadinessMonitor[];
+
+  /**
+   * Optional current drive cycle monitor status (Mode `0141`), when supported.
+   */
+  driveCycleMonitors?: ReadinessMonitor[];
+
+  /**
+   * Distance traveled with MIL illuminated in kilometers (PID `0121`), when supported.
+   */
+  distanceWithMilKm?: number;
+
+  /**
+   * Number of engine warm-up cycles since codes were last cleared (PID `0130`), when supported.
+   */
+  warmUpsSinceCleared?: number;
+
+  /**
+   * Distance traveled since codes were last cleared in kilometers (PID `0131`), when supported.
+   */
+  distanceSinceClearedKm?: number;
+
+  /**
+   * Time run with MIL illuminated in minutes (PID `014D`), when supported.
+   */
+  timeWithMilMinutes?: number;
+
+  /**
+   * Time elapsed since trouble codes were cleared in minutes (PID `014E`), when supported.
+   */
+  timeSinceClearedMinutes?: number;
+
+  /**
+   * `true` when monitors are incomplete AND warm-ups (<=3) or distance (<50 km) since clear suggest codes were recently wiped.
+   */
+  recentlyClearedSuspected: boolean;
+}
+
+/**
+ * Options for reading emissions readiness and tamper counters.
+ */
+export interface ReadReadinessOptions {
+  /**
+   * Include current drive-cycle status (`0141`) and cleared-code distance/warm-up/time counters (`0121`, `0130`, `0131`, `014D`, `014E`).
+   *
+   * @default true
+   */
+  includeCounters?: boolean;
+
+  /**
+   * Per-query timeout in milliseconds.
+   *
+   * @default 3000
+   */
+  timeoutMs?: number;
+}
+
+/**
+ * Options for reading Mode `02` freeze frame snapshot data.
+ */
+export interface ReadFreezeFrameOptions {
+  /**
+   * Freeze frame number (`0` for the primary emissions freeze frame).
+   *
+   * @default 0
+   */
+  frameNumber?: number;
+
+  /**
+   * Optional list of Mode `01`-style 2-character PIDs (or 4-character `'01XX'`) to capture from the freeze frame.
+   * Defaults to engine load, coolant temp, fuel trims, MAP, RPM, speed, timing advance, intake temp, MAF, throttle, and voltage.
+   */
+  pids?: string[];
+
+  /**
+   * Per-query timeout in milliseconds.
+   *
+   * @default 3000
+   */
+  timeoutMs?: number;
+}
+
+/**
+ * Decoded Mode `02` freeze frame snapshot captured when a fault code was recorded.
+ */
+export interface FreezeFrameResult {
+  /**
+   * Whether the ECU reported an active freeze frame DTC (`020200`).
+   */
+  available: boolean;
+
+  /**
+   * Freeze frame index that was queried.
+   */
+  frameNumber: number;
+
+  /**
+   * Diagnostic Trouble Code that triggered this freeze frame (`020200`), when available.
+   */
+  triggeringDtc?: DiagnosticTroubleCode;
+
+  /**
+   * Decoded freeze-frame engine parameters keyed by Mode `02` command (for example `'020C00'` for RPM at fault time).
+   */
+  readings: Record<string, PidReading>;
+}
+
+/**
+ * Individual CAN Mode `06` on-board monitoring test record.
+ */
+export interface OnBoardMonitorTest {
+  /**
+   * 2-character hex Monitor ID (for example `'01'` for O2 Bank 1 Sensor 1, `'A2'` for Cylinder 1 Misfire).
+   */
+  mid: string;
+
+  /**
+   * Human-readable SAE J1979 monitor name.
+   */
+  monitorName: string;
+
+  /**
+   * 2-character hex Test ID (TID).
+   */
+  tid: string;
+
+  /**
+   * 2-character hex Unit and Scaling ID (UASID).
+   */
+  uasId: string;
+
+  /**
+   * Scaled measured test value.
+   */
+  value: number;
+
+  /**
+   * Scaled minimum passing threshold.
+   */
+  min: number;
+
+  /**
+   * Scaled maximum passing threshold.
+   */
+  max: number;
+
+  /**
+   * Engineering unit decoded from `uasId`.
+   */
+  unit: string;
+
+  /**
+   * Whether `value` is within `[min, max]`.
+   */
+  passed: boolean;
+}
+
+/**
+ * Options for reading Mode `06` on-board diagnostic monitoring test results.
+ */
+export interface ReadOnBoardMonitorsOptions {
+  /**
+   * Specific 2-character hex Monitor IDs to query (for example `['01', '21', 'A2', 'A3', 'A4', 'A5']`).
+   * When omitted, the plugin discovers supported MIDs via `0600`..`06E0` and queries them automatically.
+   */
+  mids?: string[];
+
+  /**
+   * Maximum number of supported MIDs to query when auto-discovering.
+   *
+   * @default 24
+   */
+  maxMids?: number;
+
+  /**
+   * Per-query timeout in milliseconds.
+   *
+   * @default 5000
+   */
+  timeoutMs?: number;
+}
+
+/**
+ * Result of reading Mode `06` on-board monitoring test results.
+ */
+export interface OnBoardMonitorsResult {
+  /**
+   * Supported 2-character hex Monitor IDs discovered from `0600`..`06E0`.
+   */
+  supportedMids: string[];
+
+  /**
+   * All decoded Mode `06` test results.
+   */
+  tests: OnBoardMonitorTest[];
+
+  /**
+   * Subset of `tests` where `passed === false`.
+   */
+  failedTests: OnBoardMonitorTest[];
+}
+
+/**
+ * Options for running a multi-sample battery and alternator voltage check via PID `0142`.
+ */
+export interface BatteryCheckOptions {
+  /**
+   * Sampling duration in milliseconds.
+   *
+   * @default 3000
+   */
+  durationMs?: number;
+
+  /**
+   * Delay between voltage samples in milliseconds.
+   *
+   * @default 250
+   */
+  sampleIntervalMs?: number;
+}
+
+/**
+ * Result of analyzing ECU control module voltage (`0142`) and engine state (`010C`).
+ */
+export interface BatteryCheckResult {
+  /**
+   * Individual voltage readings in Volts collected during the check.
+   */
+  samples: number[];
+
+  /**
+   * Number of valid voltage samples collected.
+   */
+  sampleCount: number;
+
+  /**
+   * Minimum voltage observed in Volts.
+   */
+  minVoltage: number;
+
+  /**
+   * Average voltage observed in Volts.
+   */
+  avgVoltage: number;
+
+  /**
+   * Maximum voltage observed in Volts.
+   */
+  maxVoltage: number;
+
+  /**
+   * Peak-to-peak voltage spread (`maxVoltage - minVoltage`) in Volts.
+   */
+  voltageRipple: number;
+
+  /**
+   * Whether the engine was running (RPM > 200) during the check.
+   */
+  engineRunning: boolean;
+
+  /**
+   * Overall battery / charging health verdict.
+   */
+  status: BatteryHealthStatus;
+
+  /**
+   * Human-readable actionable recommendation.
+   */
+  recommendation: string;
+}
+
+/**
+ * Options for running a one-shot comprehensive vehicle health & inspection scan.
+ */
+export interface FullScanOptions {
+  /**
+   * Include Mode `02` freeze frame snapshot when MIL is on, DTCs exist, or always if `'always'`.
+   *
+   * @default 'auto'
+   */
+  freezeFrame?: 'auto' | 'always' | 'never';
+
+  /**
+   * Include Mode `06` on-board monitoring tests (adds several seconds on multi-MID CAN vehicles).
+   *
+   * @default false
+   */
+  includeMode06?: boolean;
+
+  /**
+   * Include a multi-sample battery / alternator voltage check (`0142`).
+   *
+   * @default true
+   */
+  includeBatteryCheck?: boolean;
+
+  /**
+   * Include extended Mode `09` calibration IDs, CVNs, and ECU name.
+   *
+   * @default true
+   */
+  includeCalibration?: boolean;
+
+  /**
+   * Duration in milliseconds for the optional battery check.
+   *
+   * @default 2000
+   */
+  batteryCheckDurationMs?: number;
+}
+
+/**
+ * Comprehensive customer-ready diagnostic inspection report returned by `runFullScan()`.
+ */
+export interface FullScanReport {
+  /**
+   * Unix epoch timestamp in milliseconds when the scan finished.
+   */
+  timestamp: number;
+
+  /**
+   * Total elapsed duration of the full scan in milliseconds.
+   */
+  durationMs: number;
+
+  /**
+   * Overall 0–100 diagnostic health score summarizing MIL, DTCs, readiness, Mode 06, and battery status.
+   */
+  healthScore: number;
+
+  /**
+   * Concise human-readable summary of findings.
+   */
+  summary: string;
+
+  /**
+   * Vehicle identification, VIN decoding, odometer, protocol, and optional calibration info.
+   */
+  vehicle: VehicleInfoResult;
+
+  /**
+   * Smog / emissions readiness status and recently-cleared tamper indicators.
+   */
+  readiness: ReadinessStatus;
+
+  /**
+   * All stored, pending, and permanent DTCs with human-readable descriptions.
+   */
+  dtcs: DiagnosticTroubleCode[];
+
+  /**
+   * Mode `02` freeze frame snapshot when captured.
+   */
+  freezeFrame?: FreezeFrameResult;
+
+  /**
+   * Mode `06` on-board monitor test results when requested.
+   */
+  onBoardMonitors?: OnBoardMonitorsResult;
+
+  /**
+   * Battery / alternator health check results when requested.
+   */
+  battery?: BatteryCheckResult;
 }
 
 /**
@@ -466,6 +984,21 @@ export interface DiagnosticTroubleCode {
    * Raw 4-character hex representation of the two DTC bytes.
    */
   rawHex: string;
+
+  /**
+   * Human-readable description of the fault code from the built-in SAE J2012 catalog.
+   */
+  description: string;
+
+  /**
+   * Relative severity rating (`'low'`, `'medium'`, or `'high'`).
+   */
+  severity: DtcSeverity;
+
+  /**
+   * Diagnostic category (for example `'Ignition'`, `'Emissions'`, `'EVAP'`, `'Air/Fuel'`, `'Transmission'`).
+   */
+  category: string;
 }
 
 /**
@@ -770,12 +1303,44 @@ export interface BlueDriverPlugin {
   getSupportedPids(): Promise<SupportedPidsResult>;
 
   /**
-   * Read vehicle identification metadata including VIN (`0902`), ECU voltage (`0142`), and detected OBD-II protocol (`LMDP`).
+   * Read vehicle identification metadata including VIN (`0902`), ISO 3779 VIN decode, ECU voltage (`0142`),
+   * ECU odometer (`01A6`), OBD standard (`011C`), fuel type (`0151`), and detected OBD-II protocol (`LMDP`).
    */
   readVehicleInfo(): Promise<VehicleInfoResult>;
 
   /**
-   * Read stored (`03`), pending (`07`), and/or permanent (`0A`) Diagnostic Trouble Codes and decode them to standard SAE J2012 format.
+   * Read Mode `09` ECU calibration IDs (`0904`), Calibration Verification Numbers (`0906`), and ECU name (`090A`).
+   */
+  readCalibrationInfo(): Promise<CalibrationInfoResult>;
+
+  /**
+   * Read Smog / I/M emissions readiness monitors (`0101`, `0141`), Check Engine Light (MIL) status,
+   * and cleared-code tamper indicators (`0121`, `0130`, `0131`, `014D`, `014E`).
+   */
+  readReadiness(options?: ReadReadinessOptions): Promise<ReadinessStatus>;
+
+  /**
+   * Read Mode `02` freeze frame data: the triggering DTC (`020200`) and engine operating snapshot at the moment the fault was stored.
+   */
+  readFreezeFrame(options?: ReadFreezeFrameOptions): Promise<FreezeFrameResult>;
+
+  /**
+   * Read Mode `06` on-board diagnostic monitoring test results (misfire counts, O2/catalyst/EVAP thresholds, pass/fail).
+   */
+  readOnBoardMonitors(options?: ReadOnBoardMonitorsOptions): Promise<OnBoardMonitorsResult>;
+
+  /**
+   * Sample ECU control module voltage (`0142`) and RPM (`010C`) over a short window to evaluate resting battery or alternator charging health.
+   */
+  runBatteryCheck(options?: BatteryCheckOptions): Promise<BatteryCheckResult>;
+
+  /**
+   * Run a one-shot comprehensive vehicle health and pre-inspection scan (automatically switching to exhaustive `LMX1` timing and restoring afterward).
+   */
+  runFullScan(options?: FullScanOptions): Promise<FullScanReport>;
+
+  /**
+   * Read stored (`03`), pending (`07`), and/or permanent (`0A`) Diagnostic Trouble Codes and decode them to standard SAE J2012 format with descriptions.
    */
   readDtcs(options?: ReadDtcsOptions): Promise<ReadDtcsResult>;
 

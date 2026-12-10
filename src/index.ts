@@ -3,9 +3,12 @@ import { registerPlugin } from '@capacitor/core';
 
 import type {
   AvailabilityResult,
+  BatteryCheckOptions,
+  BatteryCheckResult,
   BlueDriverDevice,
   BlueDriverNativePlugin,
   BlueDriverPlugin,
+  CalibrationInfoResult,
   ClearDtcsOptions,
   ClearDtcsResult,
   ConnectionStateEvent,
@@ -15,6 +18,11 @@ import type {
   DeviceInfo,
   DiagnosticTroubleCode,
   DtcType,
+  FreezeFrameResult,
+  FullScanOptions,
+  FullScanReport,
+  OnBoardMonitorsResult,
+  OnBoardMonitorTest,
   PermissionStatus,
   PidReading,
   PluginVersionResult,
@@ -23,9 +31,13 @@ import type {
   RawCommandResult,
   ReadDtcsOptions,
   ReadDtcsResult,
+  ReadFreezeFrameOptions,
+  ReadinessStatus,
+  ReadOnBoardMonitorsOptions,
   ReadPidOptions,
   ReadPidsOptions,
   ReadPidsResult,
+  ReadReadinessOptions,
   ScanOptions,
   ScanResult,
   StartPollingOptions,
@@ -35,6 +47,18 @@ import type {
   TimingModeOptions,
   VehicleInfoResult,
 } from './definitions';
+import {
+  buildReadinessStatus,
+  computeFullScanSummary,
+  decodeFreezeFrameDtc,
+  decodeFuelTypeName,
+  decodeMode06Response,
+  decodeMode09AsciiBlocks,
+  decodeMode09Cvns,
+  decodeObdStandardName,
+  decodeVinDetails,
+  evaluateBatteryHealth,
+} from './diagnostics';
 import {
   buildCombinedMode01Command,
   decodeDtcResponse,
@@ -49,6 +73,8 @@ import {
 import { parseProtocolResponse } from './protocol';
 
 const SUPPORTED_PID_BANKS = ['0100', '0120', '0140', '0160', '0180', '01A0', '01C0'] as const;
+const SUPPORTED_MODE06_BANKS = ['0600', '0620', '0640', '0660', '0680', '06A0', '06C0', '06E0'] as const;
+const DEFAULT_FREEZE_FRAME_PIDS = ['04', '05', '06', '07', '0B', '0C', '0D', '0E', '0F', '10', '11', '42'] as const;
 
 const NativeBlueDriver = registerPlugin<BlueDriverNativePlugin>('BlueDriver', {
   web: () => import('./web').then((m) => new m.BlueDriverWeb()),
@@ -58,7 +84,11 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function createBlueDriverClient(nativePlugin: BlueDriverNativePlugin): BlueDriverPlugin {
+/**
+ * Create a high-level `BlueDriverPlugin` instance backed by any `BlueDriverNativePlugin` transport.
+ * Useful for unit/integration testing with a mocked BLE transport.
+ */
+export function createBlueDriverClient(nativePlugin: BlueDriverNativePlugin): BlueDriverPlugin {
   const telemetryListeners = new Set<(event: TelemetryEvent) => void>();
   let pollingRunId = 0;
   let isPolling = false;
@@ -170,18 +200,225 @@ function createBlueDriverClient(nativePlugin: BlueDriverNativePlugin): BlueDrive
     };
   };
 
+  const readCalibrationInfo = async (): Promise<CalibrationInfoResult> => {
+    const calIdRaw = await nativePlugin.sendRawCommand({ command: '0904', timeoutMs: 8000 });
+    const cvnRaw = await nativePlugin.sendRawCommand({ command: '0906', timeoutMs: 8000 });
+    const ecuRaw = await nativePlugin.sendRawCommand({ command: '090A', timeoutMs: 8000 });
+
+    return {
+      calibrationIds: calIdRaw.complete ? decodeMode09AsciiBlocks(calIdRaw.rawResponse, 0x04, 16) : [],
+      calibrationVerificationNumbers: cvnRaw.complete ? decodeMode09Cvns(cvnRaw.rawResponse) : [],
+      ecuNames: ecuRaw.complete ? decodeMode09AsciiBlocks(ecuRaw.rawResponse, 0x0a, 20) : [],
+    };
+  };
+
   const readVehicleInfo = async (): Promise<VehicleInfoResult> => {
     const { device } = await nativePlugin.getConnectionState();
     const protocol = await getProtocol();
     const voltageReading = await readPid({ pid: '0142', timeoutMs: 3000 });
     const vinRaw = await nativePlugin.sendRawCommand({ command: '0902', timeoutMs: 8000 });
+    const odometerReading = await readPid({ pid: '01A6', timeoutMs: 2500 });
+    const obdStdReading = await readPid({ pid: '011C', timeoutMs: 2500 });
+    const fuelTypeReading = await readPid({ pid: '0151', timeoutMs: 2500 });
+
+    const vin = vinRaw.complete ? decodeVinResponse(vinRaw.rawResponse) : undefined;
+    const vinDetails = vin ? decodeVinDetails(vin) : undefined;
 
     return {
-      vin: vinRaw.complete ? decodeVinResponse(vinRaw.rawResponse) : undefined,
+      vin,
+      vinDetails,
       voltage: voltageReading.valid ? voltageReading.value : undefined,
+      odometerKm: odometerReading.valid ? odometerReading.value : undefined,
+      obdStandard:
+        obdStdReading.valid && obdStdReading.value !== undefined
+          ? decodeObdStandardName(Math.round(obdStdReading.value))
+          : undefined,
+      fuelType:
+        fuelTypeReading.valid && fuelTypeReading.value !== undefined
+          ? decodeFuelTypeName(Math.round(fuelTypeReading.value))
+          : undefined,
       protocol,
       device,
     };
+  };
+
+  const readReadiness = async (options?: ReadReadinessOptions): Promise<ReadinessStatus> => {
+    const timeoutMs = options?.timeoutMs ?? 3000;
+    const includeCounters = options?.includeCounters ?? true;
+
+    const raw0101 = await nativePlugin.sendRawCommand({ command: '0101', timeoutMs });
+    const mode0101Hex = raw0101.complete ? extractSinglePidHex('0101', raw0101.rawResponse) : '';
+
+    let mode0141Hex: string | undefined;
+    let distanceWithMilKm: number | undefined;
+    let warmUpsSinceCleared: number | undefined;
+    let distanceSinceClearedKm: number | undefined;
+    let timeWithMilMinutes: number | undefined;
+    let timeSinceClearedMinutes: number | undefined;
+
+    if (includeCounters) {
+      const raw0141 = await nativePlugin.sendRawCommand({ command: '0141', timeoutMs });
+      if (raw0141.complete) {
+        const hex = extractSinglePidHex('0141', raw0141.rawResponse);
+        if (hex) {
+          mode0141Hex = hex;
+        }
+      }
+
+      const distMil = await readPid({ pid: '0121', timeoutMs });
+      if (distMil.valid) distanceWithMilKm = distMil.value;
+
+      const warmUps = await readPid({ pid: '0130', timeoutMs });
+      if (warmUps.valid) warmUpsSinceCleared = warmUps.value;
+
+      const distCleared = await readPid({ pid: '0131', timeoutMs });
+      if (distCleared.valid) distanceSinceClearedKm = distCleared.value;
+
+      const timeMil = await readPid({ pid: '014D', timeoutMs });
+      if (timeMil.valid) timeWithMilMinutes = timeMil.value;
+
+      const timeCleared = await readPid({ pid: '014E', timeoutMs });
+      if (timeCleared.valid) timeSinceClearedMinutes = timeCleared.value;
+    }
+
+    return buildReadinessStatus({
+      mode0101Hex,
+      mode0141Hex,
+      distanceWithMilKm,
+      warmUpsSinceCleared,
+      distanceSinceClearedKm,
+      timeWithMilMinutes,
+      timeSinceClearedMinutes,
+    });
+  };
+
+  const readFreezeFrame = async (options?: ReadFreezeFrameOptions): Promise<FreezeFrameResult> => {
+    const frameNumber = Math.max(0, Math.min(255, options?.frameNumber ?? 0));
+    const frameHex = frameNumber.toString(16).padStart(2, '0').toUpperCase();
+    const timeoutMs = options?.timeoutMs ?? 3000;
+
+    const dtcCmd = `0202${frameHex}`;
+    const dtcRaw = await nativePlugin.sendRawCommand({ command: dtcCmd, timeoutMs });
+    const triggeringDtc = dtcRaw.complete ? decodeFreezeFrameDtc(dtcRaw.rawResponse) : undefined;
+
+    if (!triggeringDtc) {
+      return {
+        available: false,
+        frameNumber,
+        readings: {},
+      };
+    }
+
+    const pidSuffixes = (options?.pids?.length ? options.pids : Array.from(DEFAULT_FREEZE_FRAME_PIDS)).map((rawPid) => {
+      const clean = rawPid.replace(/\s+/g, '').toUpperCase();
+      if (clean.length === 4 && (clean.startsWith('01') || clean.startsWith('02'))) {
+        return clean.slice(2);
+      }
+      if (clean.length === 2) {
+        return clean;
+      }
+      throw new Error(`Invalid freeze frame PID "${rawPid}". Expected 2-char hex (e.g. "0C") or "010C".`);
+    });
+
+    const readings: Record<string, PidReading> = {};
+    for (const suffix of pidSuffixes) {
+      const cmd = `02${suffix}${frameHex}`;
+      const reading = await readPid({ pid: cmd, timeoutMs });
+      if (reading.valid) {
+        readings[cmd] = reading;
+      }
+    }
+
+    return {
+      available: true,
+      frameNumber,
+      triggeringDtc,
+      readings,
+    };
+  };
+
+  const readOnBoardMonitors = async (options?: ReadOnBoardMonitorsOptions): Promise<OnBoardMonitorsResult> => {
+    const timeoutMs = options?.timeoutMs ?? 5000;
+    const maxMids = Math.max(1, options?.maxMids ?? 24);
+    const supportedMids: string[] = [];
+
+    if (options?.mids?.length) {
+      for (const rawMid of options.mids) {
+        const clean = rawMid.replace(/\s+/g, '').toUpperCase();
+        const midHex = clean.length === 4 && clean.startsWith('06') ? clean.slice(2) : clean;
+        if (/^[0-9A-F]{2}$/.test(midHex)) {
+          supportedMids.push(midHex);
+        }
+      }
+    } else {
+      const discovered = new Set<string>();
+      for (const bank of SUPPORTED_MODE06_BANKS) {
+        const res = await nativePlugin.sendRawCommand({ command: bank, timeoutMs });
+        if (!res.complete) {
+          break;
+        }
+        const hex = extractSinglePidHex(bank, res.rawResponse);
+        if (!hex) {
+          break;
+        }
+        const { supportedPids, hasNextBank } = parseSupportedPidBitmap(bank, hex);
+        for (const fullPid of supportedPids) {
+          const midHex = fullPid.slice(2);
+          // Skip bitmap-support query MIDs (0x20, 0x40, ..., 0xE0)
+          if (parseInt(midHex, 16) % 0x20 !== 0) {
+            discovered.add(midHex);
+          }
+        }
+        if (!hasNextBank) {
+          break;
+        }
+      }
+      for (const mid of Array.from(discovered).sort()) {
+        supportedMids.push(mid);
+      }
+    }
+
+    const tests: OnBoardMonitorTest[] = [];
+    const targetMids = supportedMids.slice(0, maxMids);
+    for (const midHex of targetMids) {
+      const res = await nativePlugin.sendRawCommand({ command: `06${midHex}`, timeoutMs });
+      if (res.complete) {
+        const decoded = decodeMode06Response(parseInt(midHex, 16), res.rawResponse);
+        for (const item of decoded) {
+          tests.push(item);
+        }
+      }
+    }
+
+    return {
+      supportedMids,
+      tests,
+      failedTests: tests.filter((t) => !t.passed),
+    };
+  };
+
+  const runBatteryCheck = async (options?: BatteryCheckOptions): Promise<BatteryCheckResult> => {
+    const durationMs = Math.max(500, Math.min(15000, options?.durationMs ?? 3000));
+    const sampleIntervalMs = Math.max(50, options?.sampleIntervalMs ?? 250);
+
+    const rpmReading = await readPid({ pid: '010C', timeoutMs: 2000 });
+    const engineRunning = rpmReading.valid && (rpmReading.value ?? 0) > 200;
+
+    const samples: number[] = [];
+    const endAt = Date.now() + durationMs;
+
+    do {
+      const reading = await readPid({ pid: '0142', timeoutMs: 2000 });
+      if (reading.valid && reading.value !== undefined) {
+        samples.push(reading.value);
+      }
+      const remaining = endAt - Date.now();
+      if (remaining > 0) {
+        await sleep(Math.min(sampleIntervalMs, remaining));
+      }
+    } while (Date.now() < endAt);
+
+    return evaluateBatteryHealth(samples, engineRunning);
   };
 
   const readDtcs = async (options?: ReadDtcsOptions): Promise<ReadDtcsResult> => {
@@ -223,6 +460,76 @@ function createBlueDriverClient(nativePlugin: BlueDriverNativePlugin): BlueDrive
     }
 
     return { dtcs, rawResponses };
+  };
+
+  const runFullScan = async (options?: FullScanOptions): Promise<FullScanReport> => {
+    const startedAt = Date.now();
+    const freezeFrameMode = options?.freezeFrame ?? 'auto';
+    const includeMode06 = options?.includeMode06 ?? false;
+    const includeBatteryCheck = options?.includeBatteryCheck ?? true;
+    const includeCalibration = options?.includeCalibration ?? true;
+
+    const state = await nativePlugin.getConnectionState();
+    const previousTiming = state.device?.timingMode ?? 'fast';
+    const shouldSwitchTiming = previousTiming !== 'exhaustive';
+
+    if (shouldSwitchTiming) {
+      await nativePlugin.setTimingMode({ mode: 'exhaustive' });
+    }
+
+    try {
+      const vehicle = await readVehicleInfo();
+      if (includeCalibration) {
+        vehicle.calibration = await readCalibrationInfo();
+      }
+
+      const readiness = await readReadiness({ includeCounters: true });
+      const { dtcs } = await readDtcs({ useExhaustiveTiming: false });
+
+      let freezeFrame: FreezeFrameResult | undefined;
+      if (freezeFrameMode === 'always' || (freezeFrameMode === 'auto' && (readiness.milOn || dtcs.length > 0))) {
+        freezeFrame = await readFreezeFrame();
+      }
+
+      let onBoardMonitors: OnBoardMonitorsResult | undefined;
+      if (includeMode06) {
+        onBoardMonitors = await readOnBoardMonitors();
+      }
+
+      let battery: BatteryCheckResult | undefined;
+      if (includeBatteryCheck) {
+        battery = await runBatteryCheck({ durationMs: options?.batteryCheckDurationMs ?? 2000 });
+      }
+
+      const { healthScore, summary } = computeFullScanSummary({
+        readiness,
+        dtcs,
+        failedMode06Count: onBoardMonitors?.failedTests.length ?? 0,
+        battery,
+      });
+
+      const finishedAt = Date.now();
+      return {
+        timestamp: finishedAt,
+        durationMs: finishedAt - startedAt,
+        healthScore,
+        summary,
+        vehicle,
+        readiness,
+        dtcs,
+        freezeFrame,
+        onBoardMonitors,
+        battery,
+      };
+    } finally {
+      if (shouldSwitchTiming) {
+        try {
+          await nativePlugin.setTimingMode({ mode: previousTiming });
+        } catch {
+          // Best-effort restore of previous timing mode.
+        }
+      }
+    }
   };
 
   const clearDtcs = async (options: ClearDtcsOptions): Promise<ClearDtcsResult> => {
@@ -350,6 +657,12 @@ function createBlueDriverClient(nativePlugin: BlueDriverNativePlugin): BlueDrive
     readPids,
     getSupportedPids,
     readVehicleInfo,
+    readCalibrationInfo,
+    readReadiness,
+    readFreezeFrame,
+    readOnBoardMonitors,
+    runBatteryCheck,
+    runFullScan,
     readDtcs,
     clearDtcs,
     sendRawCommand: (options: RawCommandOptions): Promise<RawCommandResult> => nativePlugin.sendRawCommand(options),
@@ -367,6 +680,8 @@ function createBlueDriverClient(nativePlugin: BlueDriverNativePlugin): BlueDrive
 const BlueDriver: BlueDriverPlugin = createBlueDriverClient(NativeBlueDriver);
 
 export * from './definitions';
+export * from './diagnostics';
+export * from './dtc-catalog';
 export * from './obd';
 export * from './protocol';
 export { BlueDriver };

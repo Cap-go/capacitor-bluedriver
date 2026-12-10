@@ -11,7 +11,8 @@ const logLines = [];
 
 function log(title, payload) {
   const ts = new Date().toLocaleTimeString();
-  const detail = payload === undefined ? '' : `\n${typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2)}`;
+  const detail =
+    payload === undefined ? '' : `\n${typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2)}`;
   logLines.unshift(`[${ts}] ${title}${detail}`);
   if (logLines.length > 40) {
     logLines.length = 40;
@@ -81,6 +82,55 @@ document.getElementById('btn-disconnect').addEventListener('click', () => {
   void run('disconnect', () => BlueDriver.disconnect());
 });
 
+document.getElementById('btn-full-scan').addEventListener('click', () => {
+  void run('runFullScan', () =>
+    BlueDriver.runFullScan({
+      freezeFrame: 'auto',
+      includeMode06: false,
+      includeBatteryCheck: true,
+      includeCalibration: true,
+    }),
+  );
+});
+
+document.getElementById('btn-readiness').addEventListener('click', () => {
+  void run('readReadiness', () => BlueDriver.readReadiness({ includeCounters: true }));
+});
+
+document.getElementById('btn-dtcs').addEventListener('click', () => {
+  void run('readDtcs', () => BlueDriver.readDtcs());
+});
+
+document.getElementById('btn-freeze-frame').addEventListener('click', () => {
+  void run('readFreezeFrame', () => BlueDriver.readFreezeFrame());
+});
+
+document.getElementById('btn-mode06').addEventListener('click', () => {
+  void run('readOnBoardMonitors', () => BlueDriver.readOnBoardMonitors());
+});
+
+document.getElementById('btn-battery').addEventListener('click', () => {
+  void run('runBatteryCheck', () => BlueDriver.runBatteryCheck({ durationMs: 2500 }));
+});
+
+document.getElementById('btn-vehicle-info').addEventListener('click', () => {
+  void run('readVehicleInfo', () => BlueDriver.readVehicleInfo());
+});
+
+document.getElementById('btn-calibration').addEventListener('click', () => {
+  void run('readCalibrationInfo', () => BlueDriver.readCalibrationInfo());
+});
+
+document.getElementById('btn-supported').addEventListener('click', () => {
+  void run('getSupportedPids', () => BlueDriver.getSupportedPids());
+});
+
+document.getElementById('btn-clear-dtcs').addEventListener('click', () => {
+  if (window.confirm('Clear all stored/pending DTCs and reset emissions readiness monitors (Mode 04)?')) {
+    void run('clearDtcs', () => BlueDriver.clearDtcs({ confirm: true }));
+  }
+});
+
 document.getElementById('btn-poll-start').addEventListener('click', () => {
   void run('startPolling', () =>
     BlueDriver.startPolling({
@@ -93,18 +143,6 @@ document.getElementById('btn-poll-start').addEventListener('click', () => {
 
 document.getElementById('btn-poll-stop').addEventListener('click', () => {
   void run('stopPolling', () => BlueDriver.stopPolling());
-});
-
-document.getElementById('btn-vehicle-info').addEventListener('click', () => {
-  void run('readVehicleInfo', () => BlueDriver.readVehicleInfo());
-});
-
-document.getElementById('btn-dtcs').addEventListener('click', () => {
-  void run('readDtcs', () => BlueDriver.readDtcs());
-});
-
-document.getElementById('btn-supported').addEventListener('click', () => {
-  void run('getSupportedPids', () => BlueDriver.getSupportedPids());
 });
 
 document.getElementById('btn-send-raw').addEventListener('click', () => {

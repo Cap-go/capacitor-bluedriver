@@ -3,9 +3,11 @@ name: Build source code and test it
 on:
   push:
     branches:
+      - main
       - renovate/**
   pull_request:
     branches: [main]
+  workflow_dispatch:
   workflow_call: # Allow this workflow to be called by other workflows
 
 jobs:
@@ -135,6 +137,8 @@ jobs:
       - name: Lint
         id: lint_code
         run: bun run lint
+      - name: Unit tests
+        run: bun test
       - name: Verify packed package in example app (Web)
         shell: bash
         run: bash ./.github/scripts/verify-packed-example.sh web
