@@ -1,0 +1,22 @@
+{
+  "name": "capacitor-bluedriver-app",
+  "version": "1.0.0",
+  "description": "Example Capacitor app for @capgo/capacitor-bluedriver",
+  "type": "module",
+  "scripts": {
+    "start": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
+    "@capgo/capacitor-bluedriver": "file:.."
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.0.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.0"
+  }
+}

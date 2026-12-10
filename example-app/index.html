@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="msapplication-tap-highlight" content="no" />
+    <title>@capgo/capacitor-bluedriver</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <div>
+          <h1>@capgo/capacitor-bluedriver</h1>
+          <p class="lead">BlueDriver Pro OBD-II BLE diagnostics &amp; live telemetry.</p>
+        </div>
+        <span id="state-badge" class="badge">disconnected</span>
+      </header>
+
+      <section class="card">
+        <h2>Connection</h2>
+        <div class="actions">
+          <button id="btn-available">Check BLE</button>
+          <button id="btn-permissions">Permissions</button>
+          <button id="btn-scan">Scan</button>
+          <button id="btn-connect" class="primary">Connect</button>
+          <button id="btn-disconnect" class="secondary">Disconnect</button>
+        </div>
+        <label class="checkbox-row">
+          <input id="chk-debug" type="checkbox" />
+          <span>Enable wire TX/RX debug logs</span>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>Live Telemetry</h2>
+        <div class="gauges" id="telemetry-grid">
+          <div class="gauge"><span class="gauge-label">RPM</span><strong id="pid-010C">—</strong></div>
+          <div class="gauge"><span class="gauge-label">Speed</span><strong id="pid-010D">—</strong></div>
+          <div class="gauge"><span class="gauge-label">Coolant</span><strong id="pid-0105">—</strong></div>
+          <div class="gauge"><span class="gauge-label">Load</span><strong id="pid-0104">—</strong></div>
+          <div class="gauge"><span class="gauge-label">Throttle</span><strong id="pid-0111">—</strong></div>
+          <div class="gauge"><span class="gauge-label">MAP</span><strong id="pid-010B">—</strong></div>
+        </div>
+        <div class="actions">
+          <button id="btn-poll-start" class="primary">Start Live Polling</button>
+          <button id="btn-poll-stop" class="secondary">Stop Polling</button>
+          <button id="btn-vehicle-info">Vehicle Info (VIN)</button>
+          <button id="btn-dtcs">Read DTCs</button>
+          <button id="btn-supported">Supported PIDs</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Raw Command</h2>
+        <div class="row">
+          <input id="raw-command" type="text" value="0142" placeholder="e.g. 010C, 0142, LMDP" />
+          <button id="btn-send-raw">Send</button>
+        </div>
+      </section>
+
+      <pre id="plugin-output">Ready. Plug BlueDriver into your vehicle (ignition/ACC ON) and press Connect.</pre>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
