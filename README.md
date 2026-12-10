@@ -10,21 +10,40 @@
 
 > 🤖 **Building with an AI coding agent?** Install [Capgo skills](https://capgo.app/skills/?ref=plugin_bluedriver) so Claude Code, Codex, Cursor, Copilot, or Gemini CLI know how to install and use `@capgo/capacitor-bluedriver` in your Capacitor app: `npx skills add Cap-go/capgo-skills`. Then ask your agent: *"Add @capgo/capacitor-bluedriver to my Capacitor app and wire it up."* [Agent setup guides](https://capgo.app/agents/?ref=plugin_bluedriver) · [Hosted MCP](https://capgo.app/docs/ai/mcp/?ref=plugin_bluedriver)
 
-Capacitor plugin for **BlueDriver Pro OBD-II** Bluetooth Low Energy scan tools on **iOS**, **Android**, and **Web** (Web Bluetooth).
+**Capacitor OBD-II Bluetooth Low Energy (BLE) plugin for the BlueDriver Pro Scan Tool** on **iOS**, **Android**, and **Web** (Web Bluetooth). Connect directly to BlueDriver OBD2 adapters from Ionic, React, Vue, Angular, or vanilla Capacitor apps to read and clear Check Engine Light trouble codes (DTCs), check smog / emissions readiness, detect recently cleared codes, pull freeze frame snapshots, run Mode 06 misfire diagnostics, decode VINs and ECU calibration verification numbers (CVN), test battery & alternator voltage, and stream real-time vehicle telemetry.
 
-> **Independent Interoperability Notice:** Built from publicly documented BlueDriver BLE wire behavior for open automotive diagnostics and interoperability. Not affiliated with or endorsed by Lemur Vehicle Monitors / BlueDriver.
+> **Independent Interoperability Notice:** Built from publicly documented BlueDriver BLE wire behavior (Silicon Labs BGX13P + ELM327) for open automotive diagnostics and interoperability. Not affiliated with or endorsed by Lemur Vehicle Monitors / BlueDriver.
 
 ## Why `@capgo/capacitor-bluedriver`?
 
-A complete, native BLE OBD-II diagnostics toolkit tailored for automotive apps, repair shops, parts-counter scan tools, fleet maintenance, and used-car pre-purchase inspections:
+Purpose-built for **automotive apps, repair shops, auto-parts diagnostic counters, fleet management, motorsport telemetry, and used-car pre-purchase inspections**:
 
-- **Zero native BLE dependencies** — Direct CoreBluetooth (iOS), BluetoothGatt (Android), and Web Bluetooth (Chromium) transports with SwiftPM + CocoaPods support.
-- **Full BlueDriver BGX13P + ELM327 wire stack** — Automatic `BlueDriv*`/`LSB2-*` discovery, SMP Just Works pairing trigger, symmetric XOR (`0x26`) framing, instant native per-fragment flow-control ACKs (`01 <len> 00`), 9-step `LM` firmware initialization with cold-start retry, and strictly serialized command queueing.
-- **One-shot full vehicle health report (`runFullScan()`)** — Switches to exhaustive `LMX1` timing, reads VIN + ISO 3779 decode, ECU calibration/CVN, odometer, Smog/I&M readiness + cleared-code tamper detection, stored/pending/permanent DTCs with built-in SAE J2012 descriptions, freeze frame snapshot, optional Mode `06` on-board monitors, and battery/alternator health check, then restores fast `LMX0` timing.
-- **Smog & pre-purchase inspection readiness (`readReadiness()`)** — Decodes MIL status, DTC count, all 11 Spark & Diesel I/M readiness monitors, plus distance/warm-ups/time since codes were cleared to flag recently wiped check-engine lights.
-- **Deep OBD-II diagnostics** — Mode `02` freeze frames (`readFreezeFrame()`), Mode `06` on-board monitor pass/fail tests including per-cylinder misfire counts (`readOnBoardMonitors()`), Mode `09` CALID/CVN/ECU name (`readCalibrationInfo()`), Mode `03`/`07`/`0A` DTC decoding with 180+ built-in fault descriptions & severities, and guarded Mode `04` clearing (`clearDtcs({ confirm: true })`).
-- **High-speed live telemetry (`startPolling()`)** — 45+ Mode `01` PID decoders, combined multi-PID CAN frames (up to 6 PIDs per round-trip) with automatic sticky fallback to tight serial polling, and ~45 ms/query fast timing (`LMX0`).
-- **Raw command passthrough (`sendRawCommand()`)** — Send custom ASCII OBD-II or `LM*` commands over the XOR/credit transport.
+- **Native CoreBluetooth (iOS), BluetoothGatt (Android), and Web Bluetooth (Chromium)** — Zero third-party native BLE dependencies; ships with Swift Package Manager (SPM) and CocoaPods support.
+- **Complete BlueDriver Pro BLE wire stack** — Automatic `BlueDriv*` / `LSB2-*` adapter discovery, BLE SMP Just Works pairing trigger (`12e868e7-c926-4906-96c8-a7ee81d4b1b3`), symmetric XOR (`0x26`) framing, immediate native per-fragment flow-control ACKs (`01 <len> 00`), 9-step `LM` firmware initialization with cold-start retry, and strictly serialized command queueing so ELM327 queries never collide.
+- **One-shot full vehicle health & inspection report (`runFullScan()`)** — Automatically switches to exhaustive `LMX1` timing, collects VIN + ISO 3779 decode, ECU calibration IDs & CVNs, odometer, smog readiness & tamper checks, stored/pending/permanent DTCs with descriptions, freeze frame snapshot, optional Mode `06` tests, and battery/alternator voltage check, then restores fast `LMX0` polling and outputs a 0–100 `healthScore` and customer-ready summary.
+- **Smog check & cleared-code tamper detection (`readReadiness()`)** — Reads Check Engine Light (MIL) status, confirmed DTC count, all 11 Spark & Diesel I/M readiness monitors (`0101` / `0141`), plus distance, warm-up cycles, and minutes since codes were last cleared (`0121`, `0130`, `0131`, `014D`, `014E`) to catch recently reset check-engine lights before a trade-in or used-car purchase.
+- **Check Engine Light & SAE J2012 DTC reader/clearer (`readDtcs()`, `clearDtcs()`)** — Reads stored (`03`), pending (`07`), and permanent (`0A`) powertrain (`P`), chassis (`C`), body (`B`), and network (`U`) codes enriched with 180+ built-in human-readable descriptions, severity ratings, and diagnostic categories, plus guarded Mode `04` clearing (`{ confirm: true }`).
+- **Mode `02` freeze frame & Mode `06` on-board monitor diagnostics (`readFreezeFrame()`, `readOnBoardMonitors()`)** — Pull the triggering fault code (`020200`) and exact engine snapshot recorded when a DTC set, plus CAN Mode `06` pass/fail thresholds (including per-cylinder misfire counts, O2 sensors, catalyst efficiency, and EVAP leak tests) to spot failing components before the Check Engine Light illuminates.
+- **VIN decoder, ECU anti-tamper & odometer (`readVehicleInfo()`, `readCalibrationInfo()`)** — Reads Mode `0902` VIN with built-in ISO 3779 decoding (WMI, region, model year, check digit verification), Mode `0904` CALID, Mode `0906` CVN checksums (tune/flash detection), Mode `090A` ECU Name, PID `01A6` ECU Odometer, PID `011C` OBD Standard, and PID `0151` Fuel Type.
+- **Battery & alternator charging test (`runBatteryCheck()`)** — Samples ECU control module voltage (`0142`) and engine RPM (`010C`) over a configurable window to report min/avg/max voltage, voltage ripple, resting battery health, and alternator charging health.
+- **High-speed live OBD-II telemetry streaming (`startPolling()`)** — 45+ Mode `01` PID decoders (RPM, vehicle speed, coolant temperature, intake air temp, engine load, throttle position, fuel level, MAP, MAF, short/long-term fuel trims, timing advance, oil temp, fuel rail pressure, torque, ECU voltage) with combined multi-PID CAN requests (up to 6 PIDs per round-trip), automatic sticky fallback to tight serial polling, and ~45 ms/query fast timing (`LMX0`).
+- **Raw OBD-II & `LM*` command passthrough (`sendRawCommand()`)** — Send custom ASCII commands over the XOR-encoded credit-controlled BlueDriver transport.
+
+## Supported OBD-II Diagnostic Capabilities
+
+| Feature | OBD-II / BlueDriver Commands | Plugin Method | Typical Use Case |
+| --- | --- | --- | --- |
+| Full Vehicle Inspection Report | `LMX1`, `0101`, `03`/`07`/`0A`, `02`, `09`, `0142` | `runFullScan()` | Auto parts counter scan, service intake, pre-purchase inspection |
+| Check Engine Light & DTCs | Mode `03`, `07`, `0A`, `04` | `readDtcs()`, `clearDtcs()` | Read stored/pending/permanent fault codes + descriptions; clear MIL |
+| Smog Check & Cleared-Code Tamper Check | `0101`, `0141`, `0121`, `0130`, `0131`, `014D`, `014E` | `readReadiness()` | Emissions readiness monitors + recently-cleared DTC detection |
+| Freeze Frame Engine Snapshot | Mode `02` (`020200` + engine PIDs) | `readFreezeFrame()` | Exact RPM, speed, temp, load & fuel trims when DTC triggered |
+| On-Board Monitor & Misfire Tests | Mode `06` (`0600`–`06E0`, `06XX`) | `readOnBoardMonitors()` | Per-cylinder misfire counts, O2/catalyst/EVAP pass-fail thresholds |
+| VIN, Odometer, Fuel & OBD Standard | `0902`, `01A6`, `011C`, `0151`, `0142`, `LMDP` | `readVehicleInfo()` | Auto-identify vehicle year/region/protocol & ECU odometer |
+| ECU Calibration & Tune Verification | `0904` (CALID), `0906` (CVN), `090A` (ECU Name) | `readCalibrationInfo()` | Verify factory ECU software revision & detect aftermarket tunes |
+| Battery & Alternator Health Check | `0142` + `010C` multi-sample | `runBatteryCheck()` | Resting battery voltage, charging output & voltage ripple check |
+| Live Sensor Telemetry & Gauges | Mode `01` (45+ PIDs, multi-PID CAN) | `readPid()`, `readPids()`, `startPolling()` | Real-time RPM, speed, coolant, throttle, MAP, MAF, fuel trims |
+| Supported PID Discovery | `0100`, `0120`, `0140`, `0160`, `0180`, `01A0`, `01C0` | `getSupportedPids()` | Dynamically adapt dashboard to vehicle-supported sensors |
+| Adapter Timing & Raw Commands | `LMX0`, `LMX1`, `LMDP`, custom ASCII | `setTimingMode()`, `sendRawCommand()` | Switch fast (~45 ms) vs exhaustive (~200 ms) mode; custom queries |
 
 ## Built and maintained with AI
 
@@ -93,9 +112,10 @@ Works in Chromium-based browsers (Chrome, Edge, Opera) over HTTPS or `localhost`
 
 ## Hardware & Protocol Notes
 
-- Plug the BlueDriver Pro Scan Tool into the vehicle's OBD-II port with **ignition / ACC ON**.
+- Plug the **BlueDriver Pro Scan Tool** into the vehicle's OBD-II port with **ignition / ACC ON**.
 - Close the official BlueDriver app and any other BLE scanner — the adapter supports only one active BLE connection at a time.
 - Avoid sending `ATZ` or `ATE0` via `sendRawCommand()` after connecting: the BGX13P firmware intercepts standard ELM reset commands and can cause subsequent queries to return `NO DATA` until reconnected.
+- **Supported OBD-II vehicle protocols (`LMDP`):** SAE J1850 PWM, SAE J1850 VPW, ISO 9141-2, ISO 14230-4 KWP2000 (5-baud & fast init), ISO 15765-4 CAN (11-bit & 29-bit at 250/500 kbps), and SAE J1939 CAN.
 - **Scope boundary:** Standard SAE J1979 OBD-II modes (`01`, `02`, `03`, `04`, `06`, `07`, `09`, `0A`) are mapped with structured decoders. OEM-proprietary enhanced modules (ABS, SRS/Airbag, TPMS, Transmission, Body/BCM) and bi-directional service resets vary by make/model/year and are not bundled; advanced callers can still transmit verified commands via `sendRawCommand()`.
 
 ## Usage
@@ -125,7 +145,10 @@ const report = await BlueDriver.runFullScan({
 console.log(`Health Score: ${report.healthScore}/100 — ${report.summary}`);
 console.log('VIN:', report.vehicle.vin, 'Model Year:', report.vehicle.vinDetails?.modelYear);
 console.log('Smog Ready:', report.readiness.smogReady, 'Recently Cleared?', report.readiness.recentlyClearedSuspected);
-console.log('DTCs:', report.dtcs.map((d) => `${d.code} (${d.type}): ${d.description}`));
+console.log(
+  'DTCs:',
+  report.dtcs.map((d) => `${d.code} (${d.type}): ${d.description}`),
+);
 console.log('Battery:', report.battery?.status, report.battery?.recommendation);
 ```
 
