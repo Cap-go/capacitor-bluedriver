@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "CapgoCapacitorBlueDriver",
+    name: "CapgoCapacitorBluedriver",
     platforms: [.iOS(.v16)],
     products: [
         .library(
-            name: "CapgoCapacitorBlueDriver",
+            name: "CapgoCapacitorBluedriver",
             targets: ["BlueDriverPlugin"])
     ],
     dependencies: [
