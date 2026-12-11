@@ -196,6 +196,17 @@ The `example-app/` directory links directly to the plugin via `file:..` and ship
 
 ## API
 
+<!-- capgo-related-plugins:start -->
+## Related Capgo Plugins
+
+### Need more features? Full-suite Capgo plugins
+
+This plugin is a focused, lightweight package. If you need a broader native feature set in one plugin:
+
+- [`@capgo/capacitor-bluetooth-low-energy`](https://github.com/Cap-go/capacitor-bluetooth-low-energy) ([docs](https://capgo.app/docs/plugins/bluetooth-low-energy/)) — Need more than Bluetooth Low Energy communication with BlueDriver Pro OBD-II automotive scan tools? `@capgo/capacitor-bluetooth-low-energy` includes this plus General-purpose BLE GATT access for any peripheral device.
+
+<!-- capgo-related-plugins:end -->
+
 <docgen-index>
 
 * [`isAvailable()`](#isavailable)
