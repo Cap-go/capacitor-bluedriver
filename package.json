@@ -1,6 +1,6 @@
 {
   "name": "@capgo/capacitor-bluedriver",
-  "version": "9.0.0",
+  "version": "9.0.1",
   "description": "Capacitor plugin for BlueDriver Pro OBD-II Bluetooth scan tools on iOS, Android, and Web.",
   "main": "dist/plugin.cjs.js",
   "module": "dist/esm/index.js",
