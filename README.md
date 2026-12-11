@@ -194,8 +194,6 @@ await BlueDriver.disconnect();
 
 The `example-app/` directory links directly to the plugin via `file:..` and ships a ready-to-run diagnostic UI covering Full Scan, Smog Readiness, DTCs, Freeze Frame, Mode 06 Monitors, Battery/Alternator Test, ECU CALID/CVN, Live Telemetry, and Raw Commands.
 
-## API
-
 <!-- capgo-related-plugins:start -->
 ## Related Capgo Plugins
 
@@ -206,6 +204,8 @@ This plugin is a focused, lightweight package. If you need a broader native feat
 - [`@capgo/capacitor-bluetooth-low-energy`](https://github.com/Cap-go/capacitor-bluetooth-low-energy) ([docs](https://capgo.app/docs/plugins/bluetooth-low-energy/)) — Need more than Bluetooth Low Energy communication with BlueDriver Pro OBD-II automotive scan tools? `@capgo/capacitor-bluetooth-low-energy` includes this plus General-purpose BLE GATT access for any peripheral device.
 
 <!-- capgo-related-plugins:end -->
+
+## API
 
 <docgen-index>
 
